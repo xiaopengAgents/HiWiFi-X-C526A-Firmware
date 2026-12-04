@@ -144,6 +144,42 @@ echo "========== ALL FEEDS UPDATED SUCCESSFULLY =========="
 ./scripts/feeds install -a
 
 
+
+# ==================== Explicitly install Rust host package ====================
+
+echo "========== INSTALL RUST HOST FEED PACKAGE =========="
+
+# Explicitly register Rust from the packages feed.
+./scripts/feeds install -p packages rust
+
+# Verify the original feed Makefile exists.
+RUST_FEED_MAKEFILE="$SOURCE_DIR/feeds/packages/lang/rust/Makefile"
+
+if [[ ! -f "$RUST_FEED_MAKEFILE" ]]; then
+    echo "ERROR: Rust Makefile is missing from packages feed"
+    exit 1
+fi
+
+# Verify the feed package has been linked into the build tree.
+RUST_PACKAGE_LINK="$SOURCE_DIR/package/feeds/packages/rust"
+
+if [[ ! -f "$RUST_PACKAGE_LINK/Makefile" ]]; then
+    echo "ERROR: Rust package was not registered in package/feeds/packages"
+    echo "Expected: $RUST_PACKAGE_LINK/Makefile"
+    exit 1
+fi
+
+echo "Rust package link:"
+ls -l "$RUST_PACKAGE_LINK"
+
+echo "Resolved Rust package path:"
+readlink -f "$RUST_PACKAGE_LINK"
+
+echo "========== RUST HOST PACKAGE REGISTRATION PASSED =========="
+
+# ==================== End Rust host registration ====================
+
+
 # ==================== Fix Rust CI LLVM 404 ====================
 
 RUST_MAKEFILE="$SOURCE_DIR/feeds/packages/lang/rust/Makefile"
