@@ -139,6 +139,56 @@ unset GIT_TRACE
 unset GIT_CURL_VERBOSE
 
 echo "========== ALL FEEDS UPDATED SUCCESSFULLY =========="
+
+
+
+# ==================== C526A Rust 1.94.0 rollback ====================
+
+PACKAGES_FEED="$SOURCE_DIR/feeds/packages"
+RUST_BASELINE_COMMIT="8a7c3b22bdd8c3cf347157220e2b97c29db89b57"
+
+echo "========== RUST VERSION ROLLBACK =========="
+
+# 检查 packages Feed
+if [[ ! -d "$PACKAGES_FEED/.git" ]]; then
+    echo "ERROR: packages Feed Git directory not found"
+    exit 1
+fi
+
+# 获取 Rust 1.96.0 更新之前的版本
+git -C "$PACKAGES_FEED" fetch --no-tags origin "$RUST_BASELINE_COMMIT"
+
+# 只恢复 Rust 软件包目录，不回退其他软件包
+git -C "$PACKAGES_FEED" checkout FETCH_HEAD -- lang/rust
+
+RUST_MAKEFILE="$PACKAGES_FEED/lang/rust/Makefile"
+
+# 确认确实恢复到 Rust 1.94.0
+if ! grep -qx 'PKG_VERSION:=1.94.0' "$RUST_MAKEFILE"; then
+    echo "ERROR: Rust 1.94.0 rollback verification failed"
+    exit 1
+fi
+
+# 禁用预编译 LLVM 下载，避免之前的 HTTP 404
+if grep -Fq -- '--set=llvm.download-ci-llvm=true' "$RUST_MAKEFILE"; then
+    sed -i \
+      's/--set=llvm.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' \
+      "$RUST_MAKEFILE"
+fi
+
+if ! grep -Fq -- '--set=llvm.download-ci-llvm=false' "$RUST_MAKEFILE"; then
+    echo "ERROR: Rust LLVM local-build setting missing"
+    exit 1
+fi
+
+echo "========== RUST MAKEFILE VERIFICATION =========="
+grep -nE 'PKG_VERSION:=|PKG_HASH:=|llvm.download-ci-llvm' "$RUST_MAKEFILE"
+
+echo "Rust 1.94.0 rollback verified."
+echo "Rust LLVM CI download disabled."
+# ==================== End Rust rollback ====================
+
+
 ./scripts/feeds install -a
 
 
