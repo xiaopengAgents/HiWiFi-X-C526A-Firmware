@@ -378,15 +378,29 @@ if grep -Eq '^CONFIG_RUST_TOOLCHAIN_(BUILD|PREBUILT|HOST)=y$' .config; then
     exit 1
 fi
 
-echo "========== RUST HOST CLEAN DEBUG =========="
+echo "========== RUST HOST CLEAN =========="
 
-make -j1 V=s package/feeds/packages/rust/host/clean
+make -j1 V=s package/rust/host/clean
 
-echo "========== RUST HOST CLEAN SUCCESS =========="
+echo "========== CHECK RUST HOST TARGET =========="
 
-make package/feeds/packages/rust/host/compile V=s
+./scripts/feeds install -p packages rust
 
-echo "========== VERIFY ARM CORE IN EACH RUST SYSROOT =========="
+make -s prepare-tmpinfo
+
+ls -ld package/feeds/packages/rust
+ls -l package/feeds/packages/rust/Makefile
+
+echo "========== RUST HOST TARGET DRY RUN =========="
+
+make -n package/rust/host/compile
+
+
+echo "========== RUST HOST COMPILE =========="
+
+make -j2 V=s package/rust/host/compile
+
+echo "========== RUST HOST BUILD COMPLETED =========="
 
 RUST_STD_OK=0
 
