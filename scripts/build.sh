@@ -13,6 +13,69 @@ if [[ ! -d "$SOURCE_DIR/.git" ]]; then
 fi
 
 cd "$SOURCE_DIR"
+
+# ==================== C526A ARM site configuration repair ====================
+
+ARM_SITE="$SOURCE_DIR/include/site/arm"
+
+echo "========== ARM SITE CONFIG PRECHECK =========="
+
+mkdir -p "$SOURCE_DIR/include/site"
+
+if [[ ! -s "$ARM_SITE" ]]; then
+    echo "WARNING: ARM site config missing; restoring standard ARM configuration."
+
+    cat > "$ARM_SITE" <<'EOF'
+#!/bin/sh
+. $TOPDIR/include/site/linux
+
+ac_cv_c_littleendian=${ac_cv_c_littleendian=yes}
+ac_cv_c_bigendian=${ac_cv_c_bigendian=no}
+
+ac_cv_sizeof___int64=0
+ac_cv_sizeof_char=1
+ac_cv_sizeof_int=4
+ac_cv_sizeof_int16_t=2
+ac_cv_sizeof_int32_t=4
+ac_cv_sizeof_int64_t=8
+ac_cv_sizeof_long_int=4
+ac_cv_sizeof_long_long=8
+ac_cv_sizeof_long=4
+ac_cv_sizeof_off_t=8
+ac_cv_sizeof_short_int=2
+ac_cv_sizeof_short=2
+ac_cv_sizeof_size_t=4
+ac_cv_sizeof_ssize_t=4
+ac_cv_sizeof_u_int16_t=2
+ac_cv_sizeof_u_int32_t=4
+ac_cv_sizeof_u_int64_t=8
+ac_cv_sizeof_uint16_t=2
+ac_cv_sizeof_uint32_t=4
+ac_cv_sizeof_uint64_t=8
+ac_cv_sizeof_unsigned_int=4
+ac_cv_sizeof_unsigned_long=4
+ac_cv_sizeof_unsigned_long_long=8
+ac_cv_sizeof_unsigned_short=2
+ac_cv_sizeof_void_p=4
+EOF
+fi
+
+if [[ ! -s "$SOURCE_DIR/include/site/linux" ]]; then
+    echo "ERROR: include/site/linux is also missing"
+    exit 1
+fi
+
+if ! grep -q 'include/site/linux' "$ARM_SITE"; then
+    echo "ERROR: ARM site configuration is invalid"
+    exit 1
+fi
+
+echo "========== ARM SITE CONFIG VERIFIED =========="
+ls -l "$ARM_SITE"
+sha256sum "$ARM_SITE"
+
+# ==================== End ARM site configuration repair ====================
+
 printf 'IMMORTALWRT_TAG=v25.12.2\nIMMORTALWRT_COMMIT=%s\n' "$(git rev-parse HEAD)" >> "$WORKSPACE/source-info.txt"
 
 # Install the C526A LuCI pages through OpenWrt's standard rootfs overlay.
