@@ -378,29 +378,38 @@ if grep -Eq '^CONFIG_RUST_TOOLCHAIN_(BUILD|PREBUILT|HOST)=y$' .config; then
     exit 1
 fi
 
-echo "========== RUST HOST CLEAN =========="
 
-make -j1 V=s package/rust/host/clean
+# ==================== Rust feed target diagnostic ====================
 
-echo "========== CHECK RUST HOST TARGET =========="
+echo "========== RUST FEED LINK =========="
 
-./scripts/feeds install -p packages rust
+RUST_LINK="package/feeds/packages/rust"
 
-make -s prepare-tmpinfo
+ls -ld "$RUST_LINK" || true
+readlink -f "$RUST_LINK" || true
 
-ls -ld package/feeds/packages/rust
-ls -l package/feeds/packages/rust/Makefile
+if [[ ! -f "$RUST_LINK/Makefile" ]]; then
+    echo "ERROR: Rust feed Makefile is not registered"
+    exit 1
+fi
 
-echo "========== RUST HOST TARGET DRY RUN =========="
+echo "========== RUST PACKAGE METADATA =========="
 
-make -n package/rust/host/compile
+grep -n -B3 -A15 \
+    'Source-Makefile: feeds/packages/lang/rust/Makefile' \
+    tmp/.packageinfo || true
 
+echo "========== RUST HOST CLEAN DRY RUN =========="
 
-echo "========== RUST HOST COMPILE =========="
+make -n package/feeds/packages/rust/host/clean
 
-make -j2 V=s package/rust/host/compile
+echo "========== RUST HOST COMPILE DRY RUN =========="
 
-echo "========== RUST HOST BUILD COMPLETED =========="
+make -n package/feeds/packages/rust/host/compile
+
+echo "========== RUST FEED TARGET DIAGNOSTIC COMPLETE =========="
+
+# ==================== End diagnostic ====================
 
 RUST_STD_OK=0
 
