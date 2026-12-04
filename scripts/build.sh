@@ -144,6 +144,66 @@ echo "========== ALL FEEDS UPDATED SUCCESSFULLY =========="
 ./scripts/feeds install -a
 
 
+# ==================== C526A Rust feed registration repair ====================
+
+echo "========== VERIFY RUST FEED SOURCE =========="
+
+RUST_FEED="$SOURCE_DIR/feeds/packages/lang/rust"
+RUST_LINK="$SOURCE_DIR/package/feeds/packages/rust"
+
+if [[ ! -f "$RUST_FEED/Makefile" ]]; then
+    echo "ERROR: Rust source Makefile is missing"
+    exit 1
+fi
+
+echo "Rust source:"
+ls -l "$RUST_FEED/Makefile"
+
+echo "========== REGISTER RUST PACKAGE LINK =========="
+
+mkdir -p "$SOURCE_DIR/package/feeds/packages"
+
+if [[ -e "$RUST_LINK" && ! -L "$RUST_LINK" ]]; then
+    echo "ERROR: Rust package destination exists but is not a symlink"
+    ls -ld "$RUST_LINK"
+    exit 1
+fi
+
+# Same relative symlink layout used by scripts/feeds.
+ln -sfn ../../../feeds/packages/lang/rust "$RUST_LINK"
+
+if [[ ! -f "$RUST_LINK/Makefile" ]]; then
+    echo "ERROR: Rust package symlink is invalid"
+    exit 1
+fi
+
+echo "Rust package symlink:"
+ls -ld "$RUST_LINK"
+readlink -f "$RUST_LINK"
+
+echo "========== REFRESH PACKAGE METADATA =========="
+
+rm -f \
+    "$SOURCE_DIR/tmp/.packageinfo" \
+    "$SOURCE_DIR/tmp/.packagedeps"
+
+make -s prepare-tmpinfo
+
+if [[ ! -s "$SOURCE_DIR/tmp/.packageinfo" ]]; then
+    echo "ERROR: package metadata was not regenerated"
+    exit 1
+fi
+
+echo "========== VERIFY RUST HOST DEPENDENCY =========="
+
+grep -n -E 'rust/host|rustc-' \
+    "$SOURCE_DIR/tmp/.packageinfo" \
+    "$SOURCE_DIR/tmp/.packagedeps" 2>/dev/null || true
+
+echo "========== RUST FEED REGISTRATION CHECK COMPLETE =========="
+
+# ==================== End Rust registration repair ====================
+
 
 # ==================== Explicitly install Rust host package ====================
 
@@ -318,11 +378,11 @@ if grep -Eq '^CONFIG_RUST_TOOLCHAIN_(BUILD|PREBUILT|HOST)=y$' .config; then
     exit 1
 fi
 
-echo "========== CLEAN RUST HOST TOOLCHAIN =========="
+echo "========== RUST HOST CLEAN DEBUG =========="
 
-make package/feeds/packages/rust/host/clean
+make -j1 V=s package/feeds/packages/rust/host/clean
 
-echo "========== REBUILD RUST HOST TOOLCHAIN =========="
+echo "========== RUST HOST CLEAN SUCCESS =========="
 
 make package/feeds/packages/rust/host/compile V=s
 
