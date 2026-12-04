@@ -141,54 +141,6 @@ unset GIT_CURL_VERBOSE
 echo "========== ALL FEEDS UPDATED SUCCESSFULLY =========="
 
 
-
-# ==================== C526A Rust 1.94.0 rollback ====================
-
-PACKAGES_FEED="$SOURCE_DIR/feeds/packages"
-RUST_BASELINE_COMMIT="8a7c3b22bdd8c3cf347157220e2b97c29db89b57"
-
-echo "========== RUST VERSION ROLLBACK =========="
-
-# 检查 packages Feed
-if [[ ! -d "$PACKAGES_FEED/.git" ]]; then
-    echo "ERROR: packages Feed Git directory not found"
-    exit 1
-fi
-
-# 获取 Rust 1.96.0 更新之前的版本
-git -C "$PACKAGES_FEED" fetch --no-tags origin "$RUST_BASELINE_COMMIT"
-
-# 只恢复 Rust 软件包目录，不回退其他软件包
-git -C "$PACKAGES_FEED" checkout FETCH_HEAD -- lang/rust
-
-RUST_MAKEFILE="$PACKAGES_FEED/lang/rust/Makefile"
-
-# 确认确实恢复到 Rust 1.94.0
-if ! grep -qx 'PKG_VERSION:=1.94.0' "$RUST_MAKEFILE"; then
-    echo "ERROR: Rust 1.94.0 rollback verification failed"
-    exit 1
-fi
-
-# 禁用预编译 LLVM 下载，避免之前的 HTTP 404
-if grep -Fq -- '--set=llvm.download-ci-llvm=true' "$RUST_MAKEFILE"; then
-    sed -i \
-      's/--set=llvm.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' \
-      "$RUST_MAKEFILE"
-fi
-
-if ! grep -Fq -- '--set=llvm.download-ci-llvm=false' "$RUST_MAKEFILE"; then
-    echo "ERROR: Rust LLVM local-build setting missing"
-    exit 1
-fi
-
-echo "========== RUST MAKEFILE VERIFICATION =========="
-grep -nE 'PKG_VERSION:=|PKG_HASH:=|llvm.download-ci-llvm' "$RUST_MAKEFILE"
-
-echo "Rust 1.94.0 rollback verified."
-echo "Rust LLVM CI download disabled."
-# ==================== End Rust rollback ====================
-
-
 ./scripts/feeds install -a
 
 
@@ -311,6 +263,77 @@ grep -Fq 'lan) ipad=${ipaddr:-"192.168.5.1"} ;;' "$SOURCE_DIR/package/base-files
 }
 cp "$KIT_DIR/.config" .config
 make defconfig
+
+
+# ==================== C526A Rust ARM std verification ====================
+
+RUST_TARGET="armv7-unknown-linux-musleabihf"
+
+echo "========== RUST TOOLCHAIN CONFIG =========="
+
+grep -E '^CONFIG_(RUST_TOOLCHAIN_(HOST|BUILD|PREBUILT|NONE)|USE_RUST[^=]*)=y$' \
+    .config || true
+
+# This diagnostic block is for the packages-feed rust/host mode.
+if grep -Eq '^CONFIG_RUST_TOOLCHAIN_(BUILD|PREBUILT|HOST)=y$' .config; then
+    echo "ERROR: A separate Rust toolchain mode is selected."
+    echo "The packages-feed rust/host check is not sufficient."
+    echo "Inspect package/libs/libstd-rust and its target sysroot instead."
+    exit 1
+fi
+
+echo "========== CLEAN RUST HOST TOOLCHAIN =========="
+
+make package/feeds/packages/rust/host/clean
+
+echo "========== REBUILD RUST HOST TOOLCHAIN =========="
+
+make package/feeds/packages/rust/host/compile V=s
+
+echo "========== VERIFY ARM CORE IN EACH RUST SYSROOT =========="
+
+RUST_STD_OK=0
+
+while IFS= read -r RUSTC; do
+    [[ -x "$RUSTC" ]] || continue
+
+    echo "----- Rust compiler: $RUSTC -----"
+
+    if ! SYSROOT=$("$RUSTC" --print sysroot 2>/dev/null); then
+        echo "Cannot query sysroot; skipping this compiler."
+        continue
+    fi
+
+    if ! LIBDIR=$("$RUSTC" --print target-libdir \
+        --target="$RUST_TARGET" 2>/dev/null); then
+        echo "Cannot query target libdir; skipping this compiler."
+        continue
+    fi
+
+    echo "SYSROOT=$SYSROOT"
+    echo "TARGET_LIBDIR=$LIBDIR"
+
+    if compgen -G "$LIBDIR/libcore-*.rlib" >/dev/null; then
+        echo "PASS: ARM target core library found."
+        ls -lh "$LIBDIR"/libcore-*.rlib
+        RUST_STD_OK=1
+    else
+        echo "MISSING: ARM target core library not found in this sysroot."
+    fi
+
+done < <(find staging_dir \( -type f -o -type l \) -name rustc -print)
+
+if [[ "$RUST_STD_OK" -ne 1 ]]; then
+    echo "ERROR: No Rust sysroot contains ARM libcore."
+    exit 1
+fi
+
+echo "========== RUST ARM STD CHECK PASSED =========="
+
+# ==================== End Rust verification ====================
+
+
+
 # These kernel modules must be part of this exact custom kernel build. Never rely on
 # installing kmods from a public feed later, because kernel ABI hashes may differ.
 for symbol in \
@@ -342,6 +365,15 @@ for symbol in \
         exit 1
     fi
 done
+
+echo "========== TEST SHADOWSOCKS RUST PACKAGE =========="
+
+make package/feeds/passwall_packages/shadowsocks-rust/clean
+
+make package/feeds/passwall_packages/shadowsocks-rust/compile V=s
+
+echo "========== SHADOWSOCKS RUST BUILD PASSED =========="
+
 make download -j8
 # v25.12.2 targets Linux 6.12 for ipq40xx; all images are built from the target config.
 make -j2 V=s
