@@ -141,6 +141,73 @@ unset GIT_CURL_VERBOSE
 echo "========== ALL FEEDS UPDATED SUCCESSFULLY =========="
 ./scripts/feeds install -a
 
+
+# ==================== Fix Rust CI LLVM 404 ====================
+
+RUST_MAKEFILE="$SOURCE_DIR/feeds/packages/lang/rust/Makefile"
+
+python3 - "$RUST_MAKEFILE" <<'PYRUST'
+from pathlib import Path
+import re
+import sys
+
+p = Path(sys.argv[1])
+
+if not p.is_file():
+    raise SystemExit(f"ERROR: Rust Makefile not found: {p}")
+
+s = p.read_text()
+
+if not re.search(r"(?m)^\s*PKG_NAME\s*:=\s*rust\s*$", s):
+    raise SystemExit("ERROR: unexpected Rust Makefile; refusing to patch")
+
+pattern = re.compile(
+    r"(?ms)(^HOST_CONFIGURE_ARGS\s*=\s*\\\s*\n)(.*?)(?=^define Host/Uninstall\b)"
+)
+
+m = pattern.search(s)
+
+if not m:
+    raise SystemExit("ERROR: HOST_CONFIGURE_ARGS block not found")
+
+body = m.group(2)
+
+# Remove any existing true/false setting to avoid duplicates.
+body = re.sub(
+    r"(?m)^[ \t]*--set=llvm\.download-ci-llvm=(?:true|false)[ \t]*\\?[ \t]*\r?\n",
+    "",
+    body
+)
+
+if body.count("$(TARGET_CONFIGURE_ARGS)") != 1:
+    raise SystemExit("ERROR: unexpected TARGET_CONFIGURE_ARGS entry")
+
+# Force Rust to build LLVM locally instead of downloading CI artifacts.
+body = body.replace(
+    "$(TARGET_CONFIGURE_ARGS)",
+    "--set=llvm.download-ci-llvm=false \\\n\n$(TARGET_CONFIGURE_ARGS)",
+    1
+)
+
+new_block = m.group(1) + body
+
+if new_block.count("--set=llvm.download-ci-llvm=false") != 1:
+    raise SystemExit("ERROR: LLVM setting verification failed")
+
+s = s[:m.start()] + new_block + s[m.end():]
+p.write_text(s)
+
+print("Rust LLVM CI download disabled successfully.")
+print("Rust will build LLVM locally.")
+PYRUST
+
+grep -n -B3 -A3 -- \
+    '--set=llvm.download-ci-llvm=false' "$RUST_MAKEFILE"
+
+echo "========== RUST LLVM FIX VERIFIED =========="
+# ==================== End Rust CI LLVM Fix ====================
+
+
 # Translate the Liquid Formula LuCI views before configuring/building packages.
 python3 "$KIT_DIR/scripts/patch-liquid-formula-zh.py" "$SOURCE_DIR/feeds/liquid_formula/luci-app-liquid-formula"
 # Heuristic translation audit: report remaining English labels for review, but do not fail the build.
