@@ -353,6 +353,39 @@ for pkgdir in \
 done
 
 bash "$KIT_DIR/scripts/apply-c526a.sh" "$SOURCE_DIR"
+
+# ==================== Restore ARM site configuration ====================
+
+ARM_SITE="$SOURCE_DIR/include/site/arm"
+
+echo "========== CHECK IMMORTALWRT ARM SITE CONFIG =========="
+
+if [[ ! -s "$ARM_SITE" ]]; then
+    echo "WARNING: include/site/arm is missing or empty."
+
+    # Restore the exact file from the checked-out ImmortalWrt commit.
+    if git -C "$SOURCE_DIR" cat-file -e HEAD:include/site/arm 2>/dev/null; then
+        git -C "$SOURCE_DIR" show HEAD:include/site/arm > "$ARM_SITE"
+        echo "Restored include/site/arm from current source commit."
+    else
+        echo "ERROR: include/site/arm is also missing from Git HEAD."
+        echo "ImmortalWrt source commit:"
+        git -C "$SOURCE_DIR" rev-parse HEAD
+        echo "Please verify the source revision."
+        exit 1
+    fi
+fi
+
+if [[ ! -s "$ARM_SITE" ]] || ! grep -q 'include/site/linux' "$ARM_SITE"; then
+    echo "ERROR: ARM site configuration is incomplete or invalid."
+    exit 1
+fi
+
+echo "========== ARM SITE CONFIG VERIFIED =========="
+sed -n '1,35p' "$ARM_SITE"
+
+# ==================== End ARM site configuration ====================
+
 grep -Fq 'lan) ipad=${ipaddr:-"192.168.5.1"} ;;' "$SOURCE_DIR/package/base-files/files/bin/config_generate" || {
     echo "ERROR: config_generate does not use 192.168.5.1 as the clean-install LAN fallback" >&2
     exit 1
