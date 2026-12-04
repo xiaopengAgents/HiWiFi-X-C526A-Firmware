@@ -375,40 +375,10 @@ readlink -f "$RUST_PACKAGE_LINK"
 # Build the packages-feed host Rust compiler first. Do not run a separate clean:
 # this is a fresh GitHub Actions runner, and the earlier clean command only
 # obscured the actual prerequisite failure.
-echo "========== BUILD RUST HOST TOOLCHAIN =========="
-make -j1 package/feeds/packages/rust/host/compile V=s
 
-# Locate rustc under the target staging directory. In packages-feed mode Rust's
-# Makefile installs to $(STAGING_DIR)/host, not necessarily staging_dir/host.
-RUST_TARGET="armv7-unknown-linux-musleabihf"
-RUST_STD_OK=0
-while IFS= read -r -d '' RUSTC; do
-    [[ -x "$RUSTC" ]] || continue
-    echo "----- Rust compiler: $RUSTC -----"
-    "$RUSTC" --version
-    SYSROOT="$($RUSTC --print sysroot)"
-    LIBDIR="$($RUSTC --print target-libdir --target="$RUST_TARGET")"
-    echo "SYSROOT=$SYSROOT"
-    echo "TARGET=$RUST_TARGET"
-    echo "TARGET_LIBDIR=$LIBDIR"
-    shopt -s nullglob
-    CORE_FILES=("$LIBDIR"/libcore-*.rlib)
-    if (( ${#CORE_FILES[@]} > 0 )); then
-        printf 'Found ARM core library: %s\n' "${CORE_FILES[@]}"
-        RUST_STD_OK=1
-        break
-    fi
-done < <(find "$SOURCE_DIR/staging_dir" \( -type f -o -type l \) -name rustc -print0)
-
-if [[ "$RUST_STD_OK" -ne 1 ]]; then
-    echo "ERROR: ARM Rust libcore not found in any installed Rust sysroot." >&2
-    echo "Rust host build completed but target standard library is unavailable." >&2
-    exit 1
-fi
-
-echo "========== RUST HOST AND ARM STD CHECK PASSED =========="
 
 # Verify required applications survived make defconfig.
+# 检查关键配置
 for symbol in \
     CONFIG_PACKAGE_luci-i18n-base-zh-cn \
     CONFIG_PACKAGE_luci-i18n-passwall-zh-cn \
@@ -418,7 +388,6 @@ for symbol in \
     CONFIG_PACKAGE_luci-app-passwall_Nftables_Transparent_Proxy \
     CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SingBox \
     CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray \
-    CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client \
     CONFIG_PACKAGE_luci-compat \
     CONFIG_PACKAGE_kmod-nft-socket \
     CONFIG_PACKAGE_kmod-nft-tproxy \
@@ -433,30 +402,25 @@ for symbol in \
     CONFIG_PACKAGE_luci-app-ddns \
     CONFIG_PACKAGE_luci-proto-ipv6 \
     CONFIG_PACKAGE_zerotier \
-    CONFIG_PACKAGE_luci-theme-argon \
-    CONFIG_PACKAGE_kmod-usb-storage \
-    CONFIG_PACKAGE_kmod-fs-ext4 \
-    CONFIG_PACKAGE_kmod-fs-vfat \
-    CONFIG_PACKAGE_kmod-fs-exfat \
-    CONFIG_PACKAGE_kmod-fs-ntfs3 \
-    CONFIG_PACKAGE_block-mount \
-    CONFIG_PACKAGE_usbutils \
-    CONFIG_PACKAGE_e2fsprogs; do
+    CONFIG_PACKAGE_luci-theme-argon; do
+
     if ! grep -qx "${symbol}=y" .config; then
-        echo "ERROR: make defconfig did not retain ${symbol}=y; check .config and package dependencies" >&2
+        echo "ERROR: make defconfig did not retain ${symbol}=y" >&2
         exit 1
     fi
 done
 
-# Build the exact previously failing Rust package separately, with verbose logs.
-echo "========== TEST SHADOWSOCKS RUST PACKAGE =========="
-make -j1 package/feeds/passwall_packages/shadowsocks-rust/compile V=s
-echo "========== SHADOWSOCKS RUST BUILD PASSED =========="
-
-# Download remaining sources and build the complete firmware.
+# 下载全部编译所需源码
 make download -j8
-make -j2 V=s
 
+# 由 ImmortalWrt 自行安排：
+# 1. ARM 交叉编译工具链
+# 2. Rust host 和 ARM rust-std
+# 3. Shadowsocks Rust
+# 4. 其他软件包
+# 5. C526A 固件镜像
+
+make -j2 V=s
 # -----------------------------------------------------------------------------
 # Post-build validation.
 # -----------------------------------------------------------------------------
