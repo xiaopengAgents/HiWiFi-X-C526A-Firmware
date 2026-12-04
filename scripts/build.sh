@@ -112,8 +112,33 @@ if missing:
 print("Configured PassWall, Argon 3.1.0 and Liquid Formula feeds")
 PYFEEDS
 
-./scripts/feeds update -a
+# ==================== PassWall Feed connectivity check ====================
 
+export GIT_TERMINAL_PROMPT=0
+
+echo "========== PASSWALL PACKAGE FEED TEST =========="
+
+timeout 60s git ls-remote --exit-code \
+    https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git \
+    refs/heads/main
+
+echo "========== PASSWALL LUCI FEED TEST =========="
+
+timeout 60s git ls-remote --exit-code \
+    https://github.com/Openwrt-Passwall/openwrt-passwall.git \
+    refs/heads/main
+
+echo "========== START FEEDS UPDATE =========="
+
+export GIT_TRACE=1
+export GIT_CURL_VERBOSE=1
+
+timeout 900s ./scripts/feeds update -a
+
+unset GIT_TRACE
+unset GIT_CURL_VERBOSE
+
+echo "========== ALL FEEDS UPDATED SUCCESSFULLY =========="
 ./scripts/feeds install -a
 
 # Translate the Liquid Formula LuCI views before configuring/building packages.
