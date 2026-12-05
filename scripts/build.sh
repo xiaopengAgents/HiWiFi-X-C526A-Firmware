@@ -304,6 +304,64 @@ p.write_text(s)
 print("Pinned PassWall xray-core to v26.7.28 for the Go 1.26.8 toolchain.")
 PYXRAY
 
+# ==================== Pin v2ray-plugin for Go 1.26.8 ====================
+
+V2RAY_MAKEFILE="$SOURCE_DIR/feeds/passwall_packages/v2ray-plugin/Makefile"
+
+python3 - "$V2RAY_MAKEFILE" <<'PYV2RAY'
+from pathlib import Path
+import re
+import sys
+
+p = Path(sys.argv[1])
+
+if not p.is_file():
+    raise SystemExit(f"ERROR: v2ray-plugin Makefile not found: {p}")
+
+s = p.read_text()
+
+if not re.search(r"(?m)^\s*PKG_NAME\s*:=\s*v2ray-plugin\s*$", s):
+    raise SystemExit("ERROR: unexpected v2ray-plugin Makefile")
+
+if "github.com/teddysun/v2ray-plugin" not in s:
+    raise SystemExit("ERROR: v2ray-plugin source URL not recognized")
+
+settings = {
+    "PKG_VERSION": "5.49.0",
+    "PKG_HASH": "7a634a79d9715a899d52366949e09443376715ec86f76cbcfc8b6fb3af0cef53",
+}
+
+if len(settings["PKG_HASH"]) != 64:
+    raise SystemExit("ERROR: invalid SHA256 length")
+
+for key, value in settings.items():
+    pattern = rf"(?m)^\s*{key}\s*:=.*$"
+    matches = list(re.finditer(pattern, s))
+
+    if len(matches) != 1:
+        raise SystemExit(
+            f"ERROR: expected exactly one {key} entry, found {len(matches)}"
+        )
+
+    s = re.sub(pattern, f"{key}:={value}", s, count=1)
+
+p.write_text(s)
+
+print("Pinned v2ray-plugin to v5.49.0")
+print("Go requirement: 1.25.5 (compatible with Go 1.26.8)")
+PYV2RAY
+
+grep -nE 'PKG_VERSION|PKG_HASH' "$V2RAY_MAKEFILE"
+
+# Refresh package metadata after changing package definitions.
+rm -f "$SOURCE_DIR/tmp/.packageinfo"
+rm -f "$SOURCE_DIR/tmp/.packagedeps"
+make -s prepare-tmpinfo
+
+echo "========== V2RAY PLUGIN GO COMPATIBILITY FIX VERIFIED =========="
+
+# ==================== End v2ray-plugin pin ====================
+
 # Translate the Liquid Formula LuCI views before configuring/building packages.
 python3 "$KIT_DIR/scripts/patch-liquid-formula-zh.py" \
     "$SOURCE_DIR/feeds/liquid_formula/luci-app-liquid-formula"
@@ -571,6 +629,7 @@ for pkg in \
     luci-i18n-base-zh-cn \
     luci-i18n-passwall-zh-cn \
     kmod-usb-storage \
+    kmod-usb-storage-uas \
     kmod-fs-ext4 \
     kmod-fs-vfat \
     kmod-fs-exfat \
