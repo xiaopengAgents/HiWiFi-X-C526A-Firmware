@@ -58,11 +58,15 @@
 			qcom,wifi_noc_memtype_m0_m2 = <TCSR_WIFI_NOC_MEMTYPE_M0_M2>;
 		};
 
-		usb2@60f8800 {
+		/* Linux 6.12 defines these controllers as usb@60f8800 / usb@8af8800
+		 * (usb2/usb3 are only labels).  Use the full node names so this
+		 * override reaches the real DWC3 nodes instead of creating orphans.
+		 */
+		usb@60f8800 {
 			status = "okay";
 		};
 
-		usb3@8af8800 {
+		usb@8af8800 {
 			status = "okay";
 		};
 
