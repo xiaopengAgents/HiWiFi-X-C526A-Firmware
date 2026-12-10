@@ -1,5 +1,13 @@
 # ImmortalWrt 25.12.2 — HiWiFi C526A v11 MT7615 修复保留版在线编译包
 
+> **USB 修复（2026-12-10）/ USB Fix (2026-12-10)**
+>
+> 本仓库修复了 C526A 的 USB 口完全不工作的问题：DTS 覆盖使用了与 Linux 6.12 dtsi 不一致的节点名（`usb2@` / `usb3@` 而真实节点是 `usb@`），导致 `status = "okay"` 写进了孤儿节点、真实控制器始终 `disabled`。同时内置 USB 串口驱动（ACM / CH341 / CP210x / FTDI），插入设备即可生成 `/dev/ttyACM*` / `/dev/ttyUSB*`。ESP32-S3、CH340、CP210x、FTDI 等设备已实机验证。
+>
+> This fork fixes the completely non-functional USB ports on the C526A. The DTS override used node names that no longer match Linux 6.12's dtsi (`usb2@` / `usb3@` instead of the real `usb@`), so `status = "okay"` landed on orphan nodes while the real controllers stayed `disabled`. USB serial drivers (ACM / CH341 / CP210x / FTDI) are now bundled — devices enumerate as `/dev/ttyACM*` / `/dev/ttyUSB*`. Verified on hardware with an ESP32-S3.
+>
+> 📖 完整说明 / Full write-up: [docs/USB-FIX.md](docs/USB-FIX.md) · ⬇️ 现成固件 / Prebuilt images: [Releases](https://github.com/xiaopengAgents/HiWiFi-X-C526A-Firmware/releases)
+
 本工具包用于 GitHub Actions 在线编译 HiWiFi C526A（极路由 X，Qualcomm IPQ4019，`ipq40xx/generic`）的 ImmortalWrt 25.12.2 固件。本次保持 **v11 版本号**。
 
 > 这是源码与构建工具包，不是已经编译完成的固件。本地仅完成了脚本、文件结构、JSON、Shell 和 JavaScript 静态检查；完整交叉编译必须由 GitHub Actions 执行，实机刷写和无线升级流程仍需在 C526A 上验收。
